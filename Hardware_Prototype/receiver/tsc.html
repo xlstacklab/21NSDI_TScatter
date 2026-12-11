@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" style="color-scheme: dark">
+<head>
+<meta charset="utf-8">
+<title>TScatter live</title>
+<style>
+  :root {
+    --page: #0b0b0c; --surface: #17181a; --line: #2a2c30; --text: #f5f5f5; --text2: #b9bcc2; --gold: #ffc53d;
+    --wifi: #338ced; --tag: #f0762b; --ref: #8d9096; --good: #18b53a; --bad: #e5484d; --grid: #2b2d31;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 22px/1.25 "Segoe UI", system-ui, Ubuntu, sans-serif;
+         display: grid; grid-template-rows: auto auto 1fr 0.72fr; gap: 12px; padding: 14px 22px 16px; overflow: hidden; }
+  header { display: flex; align-items: baseline; gap: 22px; }
+  h1 { margin: 0; font-size: 46px; font-weight: 800; color: var(--gold); letter-spacing: .5px; }
+  .sub { font-size: 30px; color: var(--text); font-weight: 500; }
+  .live { margin-left: auto; font-size: 26px; font-weight: 600; }
+  .dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: var(--bad); margin-right: 10px; }
+  .dot.on { background: var(--good); box-shadow: 0 0 12px var(--good); }
+  .row { display: grid; gap: 12px; min-height: 0; }
+  .chain { grid-template-columns: 1fr 52px 1fr 52px 1.12fr; align-items: stretch; }
+  .arrow { display: flex; align-items: center; justify-content: center; font-size: 54px; color: var(--text2); font-weight: 300; }
+  .card { background: var(--surface); border-radius: 14px; padding: 12px 20px 12px; position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  .card h2 { margin: 0 0 4px; font-size: 26px; font-weight: 700; color: var(--gold); text-transform: uppercase; letter-spacing: 1.5px; }
+  .card h2 span { color: var(--text2); font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: 12px; }
+  .wifi h2 { color: var(--wifi); } .tagc h2, .data h2 { color: var(--tag); }
+  .kv { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; row-gap: 2px; font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .kv.one { grid-template-columns: 1fr; }
+  .kv b { font-weight: 700; } .kv i { font-style: normal; color: var(--text2); font-weight: 600; margin-right: 12px; }
+  .data .kv { font-size: 40px; }
+  .ok { color: var(--good); } .warn { color: var(--gold); }
+  .r2 { grid-template-columns: 1.9fr 1fr 1fr; }
+  .r3 { grid-template-columns: 1.9fr 2fr; }
+  canvas { width: 100%; flex: 1; min-height: 0; display: block; }
+  .tip { position: absolute; pointer-events: none; background: #f0f0f0; color: #141414; font-size: 20px; padding: 4px 10px; border-radius: 6px;
+         white-space: nowrap; display: none; z-index: 3; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TScatter</h1>
+  <span class="sub">Wi-Fi backscatter that rotates the phase of every OFDM sample</span>
+  <span class="live"><span class="dot" id="dot"></span><span id="stage">connecting</span></span>
+</header>
+
+<section class="row chain">
+  <div class="card wifi"><h2>Wi-Fi<span>ESP32</span></h2>
+    <div class="kv"><div>802.11g OFDM</div><div id="w_mod">64-QAM</div><div id="w_rate">54 Mb/s</div><div id="w_ch">ch 6</div><div><i>PRR</i><b id="w_prr">–</b></div><div><i>SNR</i><b id="w_snr">–</b></div></div></div>
+  <div class="arrow">→</div>
+  <div class="card tagc"><h2>Tag<span>FPGA + RF switch</span></h2>
+    <div class="kv"><div>20 MHz switch</div><div id="t_ch">→ ch 10</div><div>1 phase / sample</div><div>50 ns</div><div id="t_ph">phase 0 or π</div><div>code 2/3</div></div></div>
+  <div class="arrow">→</div>
+  <div class="card data"><h2>Tag data<span id="d_src">USRP B210</span></h2>
+    <div class="kv"><div id="d_rate">–</div><div><i>BER</i><b id="d_ber">–</b></div><div><i>PRR</i><b id="d_prr">–</b></div><div><i>bits</i><b id="d_bits">–</b></div></div></div>
+</section>
+
+<section class="row r2">
+  <div class="card"><h2>Spectrum<span>during a Wi-Fi packet</span></h2><canvas id="spec"></canvas><div class="tip" id="tip"></div></div>
+  <div class="card"><h2 style="color:var(--wifi)">Wi-Fi<span id="c1t">64-QAM</span></h2><canvas id="con"></canvas></div>
+  <div class="card"><h2 style="color:var(--tag)">Tag<span id="tct">phase 0 or π</span></h2><canvas id="tcon"></canvas></div>
+</section>
+
+<section class="row r3">
+  <div class="card"><h2>One OFDM symbol<span>4 µs · 80 samples · 80 tag phases</span></h2><canvas id="strip"></canvas></div>
+  <div class="card"><h2>Tag bits<span id="bt">last packet</span></h2><canvas id="bits"></canvas></div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = { wifi: css('--wifi'), tag: css('--tag'), ref: css('--ref'), text: css('--text'), text2: css('--text2'), grid: css('--grid'),
+            good: css('--good'), bad: css('--bad'), surface: css('--surface'), gold: css('--gold') };
+const FONT = (px, w) => `${w || 600} ${px}px "Segoe UI", system-ui, Ubuntu, sans-serif`;
+let S = null, pageV = null, specGeom = null;
+
+function ctxOf(id) {
+  const c = $(id), r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height); return [g, r.width, r.height];
+}
+const fmtBits = n => n >= 1e6 ? (n / 1e6).toFixed(2) + ' M' : n >= 1e4 ? (n / 1e3).toFixed(0) + ' k' : String(n);
+function fmtBer(e, n) {
+  if (!n) return '–';
+  if (e === 0) return '0';
+  const x = e / n, p = Math.floor(Math.log10(x)); return (x / 10 ** p).toFixed(1) + '×10' + String(p).replace('-', '⁻').replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+}
+
+function drawSpec() {
+  const [g, W, H] = ctxOf('spec'); const v = S.view, cfg = S.cfg; if (!v.spec) return;
+  const n = v.spec.length, f0 = cfg.fc - cfg.fs / 2, df = cfg.fs / n, fa = 2427.5, fb = 2468.5;
+  const fix = a => { const b = a.slice(), m = n / 2; for (let i = m - 2; i <= m + 1; i++) b[i] = (a[m - 3] + a[m + 2]) / 2; return b; };   // the receiver's own DC
+  const sp = fix(v.spec), rf = v.ref ? fix(v.ref) : null;
+  const band = (a, lo, hi) => { const s = []; for (let i = 0; i < n; i++) { const f = f0 + (i + .5) * df; if (f > lo && f < hi) s.push(a[i]); } s.sort((x, y) => x - y); return s[s.length >> 1]; };
+  const top = band(sp, cfg.f6 - 7, cfg.f6 + 7), copy = band(sp, cfg.f10 - 7, cfg.f10 + 7);
+  const L = 74, R = 16, T = 6, B = 44, y0 = 16, y1 = -58;
+  const X = f => L + (f - fa) / (fb - fa) * (W - L - R), Y = d => T + (y0 - d) / (y0 - y1) * (H - T - B);
+  specGeom = { X, fa, fb, L, R, W, sp, rf, top, f0, df, n };
+  // channel bands
+  for (const [fc, col, lab, sub] of [[cfg.f6, C.wifi, 'Wi-Fi', 'ch 6'], [cfg.f10, C.tag, 'Tag', 'ch 10']]) {
+    g.fillStyle = col + '22'; g.fillRect(X(fc - 8.3), T, X(fc + 8.3) - X(fc - 8.3), H - T - B);
+    g.fillStyle = col; g.font = FONT(30, 700); g.textAlign = 'center'; g.fillText(lab + ' · ' + sub, X(fc), Y(6));
+  }
+  g.strokeStyle = C.grid; g.lineWidth = 1; g.fillStyle = C.text2; g.font = FONT(20, 500); g.textAlign = 'right';
+  for (let d = 0; d >= -50; d -= 10) { g.beginPath(); g.moveTo(L, Y(d)); g.lineTo(W - R, Y(d)); g.stroke(); g.fillText(d + ' dB', L - 8, Y(d) + 7); }
+  g.textAlign = 'center';
+  for (let f = 2430; f <= 2465; f += 5) g.fillText(f + (f === 2465 ? ' MHz' : ''), X(f), H - 14);
+  const line = (a, col, w) => { g.beginPath(); let st = false; for (let i = 0; i < n; i++) { const f = f0 + (i + .5) * df; if (f < fa || f > fb) continue;
+      const y = Y(Math.max(y1, a[i] - top)); st ? g.lineTo(X(f), y) : g.moveTo(X(f), y); st = true; } g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.stroke(); };
+  if (rf) {
+    // what the tag adds: the area between the tag-off line and the live line inside ch 10
+    g.beginPath(); const idx = []; for (let i = 0; i < n; i++) { const f = f0 + (i + .5) * df; if (f > cfg.f10 - 8.3 && f < cfg.f10 + 8.3) idx.push(i); }
+    idx.forEach((i, k) => { const x = X(f0 + (i + .5) * df), y = Y(Math.max(y1, sp[i] - top)); k ? g.lineTo(x, y) : g.moveTo(x, y); });
+    idx.slice().reverse().forEach(i => g.lineTo(X(f0 + (i + .5) * df), Y(Math.max(y1, Math.min(sp[i], rf[i]) - top))));
+    g.closePath(); g.fillStyle = C.tag + '66'; g.fill();
+    line(rf, C.ref, 2); const fr = cfg.f10 + 2, i = Math.round((fr - f0) / df); g.fillStyle = C.ref; g.font = FONT(24, 600); g.textAlign = 'center';
+    g.fillText('tag off', X(fr), Y(Math.max(y1, rf[i] - top)) + 30); }
+  line(sp, C.text, 2.5);
+  // level of the copy
+  g.fillStyle = C.tag; g.font = FONT(30, 700); g.textAlign = 'center'; g.fillText((copy - top).toFixed(0) + ' dB', X(cfg.f10), Y(copy - top) - 16);
+}
+
+function drawCon(id, xs, ys, col, lim, ideal, labels) {
+  const [g, W, H] = ctxOf(id); if (!xs) return; const s = Math.min(W, H) - 8, cx = W / 2, cy = H / 2, k = s / 2 / lim;
+  g.strokeStyle = C.grid; g.lineWidth = 1; g.strokeRect(cx - s / 2, cy - s / 2, s, s);
+  g.beginPath(); g.moveTo(cx - s / 2, cy); g.lineTo(cx + s / 2, cy); g.moveTo(cx, cy - s / 2); g.lineTo(cx, cy + s / 2); g.stroke();
+  g.fillStyle = col + 'cc';
+  for (let i = 0; i < xs.length; i++) { const x = cx + xs[i] * k, y = cy - ys[i] * k; if (Math.abs(xs[i]) < lim && Math.abs(ys[i]) < lim) { g.beginPath(); g.arc(x, y, 2.6, 0, 6.3); g.fill(); } }
+  g.strokeStyle = C.text; g.lineWidth = 2;
+  for (const [x, y] of ideal) { g.beginPath(); g.arc(cx + x * k, cy - y * k, labels ? 9 : 3.5, 0, 6.3); g.stroke(); }
+  if (labels) { g.fillStyle = C.text; g.font = FONT(30, 700); g.textAlign = 'center'; labels.forEach((t, i) => labels.length === 4 ? g.fillText(t, cx + ideal[i][0] * k * 1.72, cy - ideal[i][1] * k * 1.78 + 10) : g.fillText(t, cx + ideal[i][0] * k, cy - ideal[i][1] * k + 52)); }
+}
+
+function drawStrip() {
+  const [g, W, H] = ctxOf('strip'); const v = S.view; if (!v.wave_re) return;
+  const L = 150, R = 14, n = 80, cw = (W - L - R) / n, hw = H * 0.5, mid = 8 + hw / 2, amp = hw / 2 - 6;
+  g.font = FONT(26, 700); g.textAlign = 'left'; g.fillStyle = C.wifi; g.fillText('Wi-Fi', 4, mid - 4); g.fillStyle = C.text2; g.font = FONT(20, 500); g.fillText('80 samples', 4, mid + 22);
+  g.strokeStyle = C.grid; g.lineWidth = 1; g.beginPath(); g.moveTo(L, mid); g.lineTo(W - R, mid); g.stroke();
+  g.beginPath(); for (let i = 0; i < n; i++) { const x = L + (i + .5) * cw, y = mid - v.wave_re[i] * amp; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.strokeStyle = C.wifi; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke();
+  g.fillStyle = C.wifi; for (let i = 0; i < n; i++) { g.beginPath(); g.arc(L + (i + .5) * cw, mid - v.wave_re[i] * amp, 3.2, 0, 6.3); g.fill(); }
+  const y0 = hw + 22, ch = H - y0 - 8;
+  g.font = FONT(26, 700); g.fillStyle = C.tag; g.fillText('Tag', 4, y0 + ch / 2 - 2); g.fillStyle = C.text2; g.font = FONT(20, 500); g.fillText('phase', 4, y0 + ch / 2 + 24);
+  // one column per sample; its row is the phase the tag gives that sample (chips are in quarter turns)
+  const four = S.cfg.phases === 4, rows = four ? [3, 2, 1, 0] : [2, 0], names = ['0', 'π/2', 'π', '3π/2'], rh = ch / rows.length;
+  rows.forEach((q, r) => {
+    g.fillStyle = '#24262a'; g.fillRect(L, y0 + r * rh + 1, n * cw, rh - 2);
+    g.fillStyle = C.text2; g.font = FONT(Math.min(18, rh * 0.8), 600); g.textAlign = 'right'; g.fillText(names[q], L - 8, y0 + (r + .5) * rh + 6); g.textAlign = 'left';
+  });
+  g.fillStyle = C.tag;
+  for (let i = 0; i < n; i++) { const r = rows.indexOf(v.chips[i] & 3); if (r >= 0) g.fillRect(L + i * cw + 1, y0 + r * rh + 1, cw - 2, rh - 2); }
+}
+
+function drawBits() {
+  const [g, W, H] = ctxOf('bits'); const v = S.view; if (!v.bits) return;
+  const n = v.bits.length, cols = n > 1500 ? 170 : 127, rows = Math.ceil(n / cols), cw = W / cols, ch = Math.min(H / rows, cw * 2.4), oy = (H - ch * rows) / 2;
+  for (let i = 0; i < n; i++) {
+    const x = (i % cols) * cw, y = oy + Math.floor(i / cols) * ch, ok = v.bit_ok[i] === '1';
+    g.fillStyle = !ok ? C.bad : v.bits[i] === '1' ? C.tag : '#3a3d42'; g.fillRect(x + .6, y + .8, cw - 1.2, ch - 1.6);
+  }
+}
+
+function render() {
+  const t = S.total, r = S.recent, cfg = S.cfg, v = S.view, live = S.status.stage === 'live' && S.now - (v.t || 0) < 6;
+  $('dot').className = 'dot' + (live ? ' on' : ''); $('stage').textContent = live ? 'LIVE' : S.status.stage;
+  $('w_mod').textContent = cfg.wifi_mod; $('w_rate').textContent = cfg.wifi_mbps + ' Mb/s'; $('c1t').textContent = cfg.wifi_mod + ' · ' + cfg.wifi_mbps + ' Mb/s';
+  $('w_prr').textContent = r.wifi ? (100 * r.wifi_ok / r.wifi).toFixed(0) + ' %' : '–'; $('w_snr').textContent = v.snr6 != null ? v.snr6.toFixed(0) + ' dB' : '–';
+  $('d_rate').textContent = cfg.tag_mbps.toFixed(2) + ' Mb/s'; const four = cfg.phases === 4;
+  $('d_src').textContent = cfg.dec === 'qam' ? 'USRP · from 64-QAM decisions' : 'USRP B210';
+  $('t_ph').textContent = four ? '4 phases · 2 bits' : 'phase 0 or π'; $('tct').textContent = four ? '0 · π/2 · π · 3π/2' : 'phase 0 or π';
+  $('d_ber').textContent = fmtBer(t.bit_err, t.bits); $('d_ber').className = t.bits && t.bit_err / t.bits < 1e-2 ? 'ok' : '';
+  $('d_prr').textContent = r.wifi ? (100 * r.tag_clean / r.wifi).toFixed(0) + ' %' : '–'; $('d_bits').textContent = fmtBits(t.bits - t.bit_err);
+  $('bt').textContent = v.bits ? `last packet · ${v.bits.length} bits in ${4 * cfg.tag_syms} µs · ${v.last_err} wrong` : 'last packet';
+  drawSpec();
+  const q = []; if (cfg.wifi_mod === '64-QAM') for (let a = -7; a <= 7; a += 2) for (let b = -7; b <= 7; b += 2) q.push([a / Math.sqrt(42), b / Math.sqrt(42)]);
+  else if (cfg.wifi_mod === '16-QAM') for (let a = -3; a <= 3; a += 2) for (let b = -3; b <= 3; b += 2) q.push([a / Math.sqrt(10), b / Math.sqrt(10)]);
+  else if (cfg.wifi_mod === 'QPSK') for (const a of [-1, 1]) for (const b of [-1, 1]) q.push([a / Math.SQRT2, b / Math.SQRT2]); else q.push([-1, 0], [1, 0]);
+  drawCon('con', v.con_i, v.con_q, C.wifi, 1.35, q);
+  if (four) drawCon('tcon', v.tag_i, v.tag_q, C.tag, 2.1, [[1, 0], [0, 1], [-1, 0], [0, -1]], ['0', 'π/2', 'π', '3π/2']);
+  else drawCon('tcon', v.tag_i, v.tag_q, C.tag, 2.1, [[1, 0], [-1, 0]], ['0', 'π']);
+  drawStrip(); drawBits();
+}
+
+async function tick() {
+  try {
+    const s = await (await fetch('/state', { cache: 'no-store' })).json();
+    if (pageV === null) pageV = s.page_v; else if (s.page_v !== pageV) { location.reload(); return; }
+    S = s; render();
+  } catch (e) { $('dot').className = 'dot'; $('stage').textContent = 'no receiver'; }
+}
+setInterval(tick, 100); tick(); window.addEventListener('resize', () => S && render());
+
+// hover on the spectrum: frequency and level under the pointer
+$('spec').addEventListener('mousemove', ev => {
+  if (!specGeom) return; const r = $('spec').getBoundingClientRect(), x = ev.clientX - r.left, G = specGeom;
+  const f = G.fa + (x - G.L) / (G.W - G.L - G.R) * (G.fb - G.fa), i = Math.round((f - G.f0) / G.df - .5), tip = $('tip');
+  if (f < G.fa || f > G.fb || i < 0 || i >= G.n) { tip.style.display = 'none'; return; }
+  tip.textContent = `${f.toFixed(1)} MHz   ${(G.sp[i] - G.top).toFixed(0)} dB` + (G.rf ? `   tag off ${(G.rf[i] - G.top).toFixed(0)} dB` : '');
+  tip.style.display = 'block'; tip.style.left = Math.min(x + 30, r.width - 330) + 'px'; tip.style.top = (ev.clientY - $('spec').parentElement.getBoundingClientRect().top - 40) + 'px';
+});
+$('spec').addEventListener('mouseleave', () => $('tip').style.display = 'none');
+</script>
+</body>
+</html>

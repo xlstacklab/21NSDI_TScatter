@@ -1,13 +1,21 @@
 <a id="english"></a>
 
-# TScatter MATLAB Simulations
+# TScatter: MATLAB Simulations and Hardware Prototype
 
 Language: [English](#english) | [中文](#chinese)
 
-This repository contains compact MATLAB simulations for the NSDI 2021 paper
-**Verification and Redesign of OFDM Backscatter**. The code is organized to
-make the TScatter signal model easy to inspect first, and then to show the
-same ideas inside an 802.11n HT SISO packet-level simulation.
+[![TScatter live demo](media/demo_teaser.gif)](https://xlstacklab.github.io/demo/tscatter/)
+
+**Live over-the-air demo: [watch the 3-minute video](https://xlstacklab.github.io/demo/tscatter/).**
+An ESP32 sends 54 Mb/s 802.11g packets, the tag rotates the phase of every
+OFDM sample, and a USRP decodes the tag's data in real time: 5.29 Mb/s with two
+phases, 10.62 Mb/s with four.
+
+This repository contains the code for the NSDI 2021 paper
+**Verification and Redesign of OFDM Backscatter**. The MATLAB simulations make
+the TScatter signal model easy to inspect first, and then show the same ideas
+inside an 802.11n HT SISO packet-level simulation. The hardware prototype runs
+the high-throughput mode over the air, with two tag decoders in Python.
 
 Paper: [USENIX NSDI 2021 paper page](https://www.usenix.org/conference/nsdi21/presentation/liu-xin)
 
@@ -17,6 +25,7 @@ Paper: [USENIX NSDI 2021 paper page](https://www.usenix.org/conference/nsdi21/pr
 | --- | --- | --- |
 | `Proof-of-Concept_Simulation` | Mathematics-only proof-of-concept simulations. No 802.11n protocol stack. | `Full_TScatter_PoC.m`, `Lite_TScatter_PoC.m` |
 | `802.11n_HT_SISO` | Packet-level 802.11n HT 20 MHz SISO simulations for both Full and Lite TScatter. | `Full_TScatter_80211n_SISO.m`, `Lite_TScatter_80211n_SISO.m` |
+| `Hardware_Prototype` | Over-the-air prototype: 802.11g receiver, two tag decoders, live demo page, ESP32 Wi-Fi source. Python. See its [README](Hardware_Prototype/README.md). | `decoder_qam.py`, `decoder_subcarrier.py`, `tsc_live.py`, `simulate.py` |
 
 ## What the simulations show
 
@@ -59,13 +68,38 @@ estimate frequency-selective `H_f` and/or `H_f H_b` compensation terms. This
 keeps the simulation close to the paper-level channel model while still using
 MATLAB's realistic 802.11n receiver pipeline.
 
+## Hardware prototype
+
+ESP32-S3 (802.11g, 54 Mb/s, 64-QAM, channel 6) -> tag (RF switch toggled at
+20 MHz, one phase per 50 ns sample, copy on channel 10) -> USRP B210. Two tag
+decoders, both solving the paper's least-squares model:
+
+- `decoder_qam.py`, as in the paper: from the 64-QAM points a standard Wi-Fi
+  receiver decides after pilot phase correction.
+- `decoder_subcarrier.py`: from the equalized subcarriers themselves, before
+  any pilot correction or decision.
+
+Measured BER on our bench (about 940 packets per mode, SNR 17.3 dB):
+
+| | Tag rate | From subcarriers | From 64-QAM decisions (paper) |
+| --- | --- | --- | --- |
+| 2 phases | 5.29 Mb/s | 8.4e-6 | 3.6e-5 |
+| 4 phases | 10.62 Mb/s | 5.5e-4 | 1.35e-3 |
+
+Setup, both decoders, and how to run them: [Hardware_Prototype/README.md](Hardware_Prototype/README.md).
+
 ## Requirements
+
+MATLAB simulations:
 
 - MATLAB
 - WLAN Toolbox
 - Communications Toolbox, for functions such as `awgn` and `frequencyOffset`
 
 The current scripts were smoke-tested with MATLAB R2024b.
+
+Hardware prototype: Python 3 with numpy and scipy (`simulate.py` needs nothing
+else); for the radio, Ubuntu with UHD 4.6, `python3-uhd`, and `pyserial`.
 
 ## Quick start
 
@@ -123,13 +157,18 @@ This repository is released under the MIT License. See [LICENSE](LICENSE).
 
 <a id="chinese"></a>
 
-# TScatter MATLAB 仿真
+# TScatter：MATLAB 仿真与硬件原型
 
 语言： [English](#english) | [中文](#chinese)
 
+**空中实时演示：[观看 3 分钟视频](https://xlstacklab.github.io/demo/tscatter/)。**
+ESP32 发 54 Mb/s 的 802.11g 包，标签旋转每个 OFDM 采样的相位，USRP 实时解出标签数据：
+两相位 5.29 Mb/s，四相位 10.62 Mb/s。
+
 这个仓库包含 NSDI 2021 论文 **Verification and Redesign of OFDM Backscatter**
-的精简 MATLAB 仿真代码。仓库的目标是先用最小数学脚本把 TScatter 的信号模型讲清楚，
-再把同样的机制放进 802.11n HT SISO 的 packet-level 仿真链路里验证。
+的代码。MATLAB 仿真先用最小数学脚本把 TScatter 的信号模型讲清楚，再把同样的机制放进
+802.11n HT SISO 的 packet-level 仿真链路里验证。硬件原型在空中跑高吞吐模式，用 Python
+写了两个标签解码器。
 
 论文入口：[USENIX NSDI 2021 paper page](https://www.usenix.org/conference/nsdi21/presentation/liu-xin)
 
@@ -139,6 +178,7 @@ This repository is released under the MIT License. See [LICENSE](LICENSE).
 | --- | --- | --- |
 | `Proof-of-Concept_Simulation` | 纯数学 proof-of-concept 仿真，不使用 802.11n 协议栈。 | `Full_TScatter_PoC.m`, `Lite_TScatter_PoC.m` |
 | `802.11n_HT_SISO` | Full 和 Lite TScatter 在 802.11n HT 20 MHz SISO 上的 packet-level 仿真。 | `Full_TScatter_80211n_SISO.m`, `Lite_TScatter_80211n_SISO.m` |
+| `Hardware_Prototype` | 空中原型：802.11g 接收机、两个标签解码器、实时演示页面、ESP32 Wi-Fi 源，Python。见其 [README](Hardware_Prototype/README.md#chinese)。 | `decoder_qam.py`, `decoder_subcarrier.py`, `tsc_live.py`, `simulate.py` |
 
 ## 这些仿真说明什么
 
@@ -178,13 +218,35 @@ packet-level 的 tag decoder 使用 same-realization calibration packet 来估�
 频率选择性的 `H_f` 和/或 `H_f H_b` 补偿项。这样既保留论文中的信道补偿模型，
 又使用了 MATLAB 较真实的 802.11n 接收链路。
 
+## 硬件原型
+
+ESP32-S3（802.11g，54 Mb/s，64-QAM，信道 6）→ 标签（射频开关 20 MHz 切换，每个
+50 ns 采样一个相位，副本在信道 10）→ USRP B210。两个标签解码器都解论文的最小二乘模型：
+
+- `decoder_qam.py`，和论文一样：从标准 Wi-Fi 接收机做完导频相位纠正后判决出的 64-QAM 点解。
+- `decoder_subcarrier.py`：直接从均衡后的子载波解，不做导频纠正和判决。
+
+实验台实测 BER（每种模式约 940 个包，SNR 17.3 dB）：
+
+| | 标签速率 | 从子载波解 | 从 64-QAM 判决点解（论文） |
+| --- | --- | --- | --- |
+| 两相位 | 5.29 Mb/s | 8.4e-6 | 3.6e-5 |
+| 四相位 | 10.62 Mb/s | 5.5e-4 | 1.35e-3 |
+
+装置、两个解码器和运行方法见 [Hardware_Prototype/README.md](Hardware_Prototype/README.md#chinese)。
+
 ## 运行环境
+
+MATLAB 仿真：
 
 - MATLAB
 - WLAN Toolbox
 - Communications Toolbox，例如 `awgn` 和 `frequencyOffset`
 
 当前脚本已经在 MATLAB R2024b 下做过 smoke test。
+
+硬件原型：Python 3，numpy、scipy（`simulate.py` 只需要这些）；接射频还需要 Ubuntu、
+UHD 4.6、`python3-uhd` 和 `pyserial`。
 
 ## 快速运行
 

@@ -18,3 +18,7 @@ Thumbs.db
 *.m~
 .DS_Store
 .claude/
+__pycache__/
+*.so
+*.c64
+Hardware_Prototype/esp32/s3_ofdm_beacon/build/
