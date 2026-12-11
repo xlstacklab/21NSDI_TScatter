@@ -14,14 +14,14 @@ Two phases: chip = 0 or pi (1 coded bit). Four phases: 0, pi/2, pi, 3pi/2 (2 cod
 
 This script writes the frame description the receiver needs (JSON): the chips, where they start, the tag bits. How the
 tag hardware produces the square wave is up to the tag; the receiver models the tag's switch on the time grid of the
-tag's own clock (--slot-rate switching instants per second, default 320 M/s = 16 per 20 MHz cycle, an ideal tag).
+tag's own clock (--slot-rate ticks per second; default 80 M/s = 4 per 20 MHz cycle, the clock of tag/tscatter_tag.v).
 
     python3 tag_frame.py --out ../frames/ht2.json                 # two phases, 48 data symbols, 1016 tag bits
     python3 tag_frame.py --out ../frames/ht4.json --phases 4      # four phases, 2040 tag bits
 
 Timing: the first header chip starts 20 + 4 * m0 + 0.3 - lead_us microseconds after the tag's trigger: data symbols
 start 20 us into the packet, the tag's symbol sits 6 samples (0.3 us) after the OFDM symbol start (inside the cyclic
-prefix), and the tag's copy starts lead_us after the packet edge (the detector's delay; 1.32 us on our bench).
+prefix), and the tag's copy starts lead_us after the packet edge (the detector's delay; 1.55 us on our bench).
 m0 = 2: the first two OFDM data symbols carry no tag data (the receiver reads the scrambler seed there). The source
 sends a probe response, whose timestamp the ESP32 hardware leaves alone (it rewrites a beacon's, which changes data symbols).
 """
@@ -45,7 +45,7 @@ HEADER = [5, 10]
 TRAILER = [10, 5]
 
 
-def build(phases=2, data_syms=48, m0=2, lead_us=1.32, total_us=250.0, fb=20e6, slot_rate=320e6, seed=1):
+def build(phases=2, data_syms=48, m0=2, lead_us=1.55, total_us=250.0, fb=20e6, slot_rate=80e6, seed=1):
     assert data_syms % 3 == 0, 'data symbols must be a multiple of 3 (32 coded chips each, code rate 2/3)'
     start_us = round(20 + 4 * m0 + 0.3 - lead_us, 3)
     start_us = round(round(start_us * 1e-6 * fb) / fb * 1e6, 6)          # chips start on a cycle boundary of the square wave
@@ -61,7 +61,7 @@ def build(phases=2, data_syms=48, m0=2, lead_us=1.32, total_us=250.0, fb=20e6, s
         body[:, L.DAT] = np.array([[0, 3], [1, 2]])[coded[:, :, 0], coded[:, :, 1]]
         flag = lambda d: [2 * int(c) for c in PN[d]]                       # header and trailer stay two-phase (0 or pi)
     chip40 = [flag(d) for d in HEADER] + body.tolist() + [flag(d) for d in TRAILER]
-    return dict(m0=m0, fb=fb, start_us=start_us, total_us=total_us, slot_rate=slot_rate, slots=int(round(total_us * 1e-6 * slot_rate)),
+    return dict(m0=m0, fb=fb, start_us=start_us, lead_us=lead_us, total_us=total_us, slot_rate=slot_rate, slots=int(round(total_us * 1e-6 * slot_rate)),
                 phases=phases, header=HEADER, trailer=TRAILER, pn=PN, info=info, tag_bits=len(info),
                 chip40=[''.join(map(str, c)) for c in chip40], chips_per_symbol=80, tag_mbps=len(info) / (4.0 * data_syms), seed=seed)
 
@@ -76,17 +76,26 @@ def switch_wave(meta):
     return np.where(np.mod(meta['fb'] * t + turn * k, 1.0) < 0.5, 1.0, -1.0)
 
 
+def rom_quarters(meta):
+    """The chip ROM of tag/tscatter_tag.v: 40 chips per OFDM symbol, each the phase in quarter turns (0..3)."""
+    mul = 2 if meta['phases'] == 2 else 1
+    return [mul * int(c) for s in meta['chip40'] for c in s]
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
     ap.add_argument('--phases', type=int, default=2, choices=[2, 4])
     ap.add_argument('--data-syms', type=int, default=48)
     ap.add_argument('--m0', type=int, default=2)
-    ap.add_argument('--lead-us', type=float, default=1.32)
-    ap.add_argument('--slot-rate', type=float, default=320e6, help='switching instants per second of the tag\'s clock')
+    ap.add_argument('--lead-us', type=float, default=1.55, help='the tag starts this long after the packet edge (its detector\'s delay)')
+    ap.add_argument('--slot-rate', type=float, default=80e6, help='ticks per second of the tag\'s clock (80e6: four per 20 MHz cycle, tag/tscatter_tag.v)')
+    ap.add_argument('--rom', default='', help='also write the chip ROM for tag/tscatter_tag.v here (one hex digit per line: the phase in quarter turns)')
     ap.add_argument('--seed', type=int, default=1)
     a = ap.parse_args()
     meta = build(a.phases, a.data_syms, a.m0, a.lead_us, slot_rate=a.slot_rate, seed=a.seed)
     json.dump(meta, open(a.out, 'w'), indent=1)
+    if a.rom:
+        open(a.rom, 'w').write(''.join(f'{q:x}\n' for q in rom_quarters(meta)))
     print(f'{a.out}: {a.phases} phases, {meta["tag_bits"]} tag bits in {a.data_syms} OFDM symbols = {meta["tag_mbps"]:.2f} Mb/s, '
           f'first chip {meta["start_us"]} us after the trigger')

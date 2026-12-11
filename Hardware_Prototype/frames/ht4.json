@@ -1,10 +1,11 @@
 {
  "m0": 2,
  "fb": 20000000.0,
- "start_us": 27.0,
+ "start_us": 26.75,
+ "lead_us": 1.55,
  "total_us": 250.0,
- "slot_rate": 320000000.0,
- "slots": 80000,
+ "slot_rate": 80000000.0,
+ "slots": 20000,
  "phases": 4,
  "header": [
   5,

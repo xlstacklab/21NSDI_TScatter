@@ -43,7 +43,7 @@ class HT:
         self.tag = L.Tag(meta); self.tm = L.TagModel(self.tag, U=U); self.delta = delta; self.nvx = nvx
         self.MS = np.arange(self.M0, self.M0 + self.NT); self.KN = np.array([0, 1, self.NT - 2, self.NT - 1])
         self.info = np.array(meta['info'], np.uint8); self.ND = self.NT - 4
-        self.nom = meta['start_us'] - (208 + 80 * self.M0 + 6.8) * 0.05; self.th = None; self.miss = 0; self.win = 0.035
+        self.nom = 9.56 - meta.get('lead_us', 1.32); self.th = None; self.miss = 0; self.win = 0.035; self.span0 = 0.5
         self.XS = np.array([L.tx_symbols(self.psdu, mbps, s) for s in L.SEEDS])[:, :, L.USED % 64] if known else None
         ts = (16 + 8 * 24) // L.NDBPS[mbps]                      # first data symbol a beacon's timestamp (bytes 24-31) changes
         self.SS = np.arange(max(1, min(2, ts)))                  # plain symbols used to find the scrambler seed
@@ -78,12 +78,12 @@ class HT:
                 e, g = self._fit(P(th, KN, D0), Zt[KN], w)
                 if e <= best[0]: best = (e, th, g)
             return best
-        e, th, g = search(self.nom, 0.1) if self.th is None else search(self.th, self.win)
+        e, th, g = search(self.nom, self.span0) if self.th is None else search(self.th, self.win)   # first packet: the detector's delay is known to +-span0 us only
         resid = e / np.sum(np.abs(Zt[KN]) ** 2 * w)
         if resid > 0.5 and self.th is not None:
             self.miss += 1
             if self.miss >= 4:                                     # lost (the tag was restarted): look again over the wide range
-                e, th, g = search(self.nom, 0.15); resid = e / np.sum(np.abs(Zt[KN]) ** 2 * w)
+                e, th, g = search(self.nom, self.span0); resid = e / np.sum(np.abs(Zt[KN]) ** 2 * w)
                 if resid <= 0.5: self.th = th
         out.update(th=th, resid=resid)
         if resid > 0.5: return out                                # header / trailer not there: no tag data on this frame
@@ -102,12 +102,13 @@ class HT:
         # these two predicts the trailer, whose measured phase is then taken at the nearest turn (2 pi) to the prediction
         ph = np.angle(g); ph[:2] = ph[:2] - 2 * np.pi * np.round(ph[:2] / (2 * np.pi))
         sl = np.mean(ph[:2]) / (0.5 - jl)
-        for k in (2, 3): ph[k] += 2 * np.pi * np.round((sl * (KN[k] - jl) - ph[k]) / (2 * np.pi))
+        ph[2] += 2 * np.pi * np.round((sl * (KN[2] - jl) - ph[2]) / (2 * np.pi))
+        ph[3] += 2 * np.pi * np.round((ph[2] - ph[3]) / (2 * np.pi))   # the two trailer symbols are neighbours: the same turn for both
         D = tm.ltf(th + dr * (jl - jc), d); mats = []; Bs = []; q4 = self.nph == 4
         for j in range(2, self.NT - 2):
             A, cols, rest = tm.matrix(Xu[j], self.MS[j], th + dr * (j - jc), d, D)
             own = cols // 80 == j; A40 = np.zeros((52, 40), complex); np.add.at(A40.T, cols[own] % 40, A[:, own].T)
-            if not own.all(): rest = rest + A[:, ~own] @ self.chips[cols[~own]] * np.isin(cols[~own] // 80, KN)
+            if not own.all(): rest = rest + A[:, ~own] @ (self.chips[cols[~own]] * np.isin(cols[~own] // 80, KN))
             mats.append((A40, rest + A40[:, L.PRE].sum(1)))       # predefined chips = phase 0
             if q4:                                                # unknowns per chip: a (wave at 0 / pi) and b (wave at pi/2 / 3pi/2), both real
                 A2, cols2, _ = tm.matrix(Xu[j], self.MS[j], th + dr * (j - jc), d, D, quad=True)

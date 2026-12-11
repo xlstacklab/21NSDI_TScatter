@@ -72,12 +72,12 @@ class HTQ(T.HT):
                 e, g = fit(th, KN, D0)
                 if e <= best[0]: best = (e, th, g)
             return best
-        e, th, g = search(self.nom, 0.1) if self.th is None else search(self.th, self.win)
+        e, th, g = search(self.nom, self.span0) if self.th is None else search(self.th, self.win)
         den = np.sum(np.abs(Yt[KN]) ** 2 * wd); resid = e / den
         if resid > 0.5 and self.th is not None:
             self.miss += 1
             if self.miss >= 4:
-                e, th, g = search(self.nom, 0.15); resid = e / den
+                e, th, g = search(self.nom, self.span0); resid = e / den
                 if resid <= 0.5: self.th = th
         out.update(th=th, resid=resid)
         if resid > 0.5: return out
@@ -95,7 +95,7 @@ class HTQ(T.HT):
         for j in range(2, self.NT - 2):
             A, cols, rest = tm.matrix(Xu[j], self.MS[j], th + dr * (j - jc), d, D)
             own = cols // 80 == j; A40 = np.zeros((52, 40), complex); np.add.at(A40.T, cols[own] % 40, A[:, own].T)
-            if not own.all(): rest = rest + A[:, ~own] @ self.chips[cols[~own]] * np.isin(cols[~own] // 80, KN)
+            if not own.all(): rest = rest + A[:, ~own] @ (self.chips[cols[~own]] * np.isin(cols[~own] // 80, KN))
             known = rest + A40[:, L.PRE].sum(1); B = A40[:, L.DAT]; xp = Xp[j].conj()
             if q4:
                 A2, cols2, _ = tm.matrix(Xu[j], self.MS[j], th + dr * (j - jc), d, D, quad=True)

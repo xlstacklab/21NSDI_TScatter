@@ -25,7 +25,7 @@ Paper: [USENIX NSDI 2021 paper page](https://www.usenix.org/conference/nsdi21/pr
 | --- | --- | --- |
 | `Proof-of-Concept_Simulation` | Mathematics-only proof-of-concept simulations. No 802.11n protocol stack. | `Full_TScatter_PoC.m`, `Lite_TScatter_PoC.m` |
 | `802.11n_HT_SISO` | Packet-level 802.11n HT 20 MHz SISO simulations for both Full and Lite TScatter. | `Full_TScatter_80211n_SISO.m`, `Lite_TScatter_80211n_SISO.m` |
-| `Hardware_Prototype` | Over-the-air prototype: 802.11g receiver, two tag decoders, live demo page, ESP32 Wi-Fi source. Python. See its [README](Hardware_Prototype/README.md). | `decoder_qam.py`, `decoder_subcarrier.py`, `tsc_live.py`, `simulate.py` |
+| `Hardware_Prototype` | Over-the-air prototype: the tag's switch control (Verilog), 802.11g receiver, two tag decoders, live demo page, ESP32 Wi-Fi source. See its [README](Hardware_Prototype/README.md). | `decoder_qam.py`, `decoder_subcarrier.py`, `tsc_live.py`, `simulate.py` |
 
 ## What the simulations show
 
@@ -79,12 +79,12 @@ decoders, both solving the paper's least-squares model:
 - `decoder_subcarrier.py`: from the equalized subcarriers themselves, before
   any pilot correction or decision.
 
-Measured BER on our bench (about 940 packets per mode, SNR 17.3 dB):
+Measured BER on our bench (about 950 packets per mode, SNR 18.4 dB):
 
 | | Tag rate | From subcarriers | From 64-QAM decisions (paper) |
 | --- | --- | --- | --- |
-| 2 phases | 5.29 Mb/s | 8.4e-6 | 3.6e-5 |
-| 4 phases | 10.62 Mb/s | 5.5e-4 | 1.35e-3 |
+| 2 phases | 5.29 Mb/s | 0 errors in 987,552 bits | 1.0e-5 |
+| 4 phases | 10.62 Mb/s | 6.5e-4 | 1.6e-3 |
 
 Setup, both decoders, and how to run them: [Hardware_Prototype/README.md](Hardware_Prototype/README.md).
 
@@ -178,7 +178,7 @@ ESP32 发 54 Mb/s 的 802.11g 包，标签旋转每个 OFDM 采样的相位，US
 | --- | --- | --- |
 | `Proof-of-Concept_Simulation` | 纯数学 proof-of-concept 仿真，不使用 802.11n 协议栈。 | `Full_TScatter_PoC.m`, `Lite_TScatter_PoC.m` |
 | `802.11n_HT_SISO` | Full 和 Lite TScatter 在 802.11n HT 20 MHz SISO 上的 packet-level 仿真。 | `Full_TScatter_80211n_SISO.m`, `Lite_TScatter_80211n_SISO.m` |
-| `Hardware_Prototype` | 空中原型：802.11g 接收机、两个标签解码器、实时演示页面、ESP32 Wi-Fi 源，Python。见其 [README](Hardware_Prototype/README.md#chinese)。 | `decoder_qam.py`, `decoder_subcarrier.py`, `tsc_live.py`, `simulate.py` |
+| `Hardware_Prototype` | 空中原型：标签的开关控制（Verilog）、802.11g 接收机、两个标签解码器、实时演示页面、ESP32 Wi-Fi 源。见其 [README](Hardware_Prototype/README.md#chinese)。 | `decoder_qam.py`, `decoder_subcarrier.py`, `tsc_live.py`, `simulate.py` |
 
 ## 这些仿真说明什么
 
@@ -226,12 +226,12 @@ ESP32-S3（802.11g，54 Mb/s，64-QAM，信道 6）→ 标签（射频开关 20 
 - `decoder_qam.py`，和论文一样：从标准 Wi-Fi 接收机做完导频相位纠正后判决出的 64-QAM 点解。
 - `decoder_subcarrier.py`：直接从均衡后的子载波解，不做导频纠正和判决。
 
-实验台实测 BER（每种模式约 940 个包，SNR 17.3 dB）：
+实验台实测 BER（每种模式约 950 个包，SNR 18.4 dB）：
 
 | | 标签速率 | 从子载波解 | 从 64-QAM 判决点解（论文） |
 | --- | --- | --- | --- |
-| 两相位 | 5.29 Mb/s | 8.4e-6 | 3.6e-5 |
-| 四相位 | 10.62 Mb/s | 5.5e-4 | 1.35e-3 |
+| 两相位 | 5.29 Mb/s | 987,552 比特 0 个错 | 1.0e-5 |
+| 四相位 | 10.62 Mb/s | 6.5e-4 | 1.6e-3 |
 
 装置、两个解码器和运行方法见 [Hardware_Prototype/README.md](Hardware_Prototype/README.md#chinese)。
 
