@@ -6,7 +6,7 @@ Language: [English](#english) | [中文](#chinese)
 
 [![TScatter live demo](../media/demo_teaser.gif)](https://xlstacklab.github.io/demo/tscatter/)
 
-**[Watch the 3-minute demo with narration](https://xlstacklab.github.io/demo/tscatter/)**
+**[Watch the 4-minute demo with narration](https://xlstacklab.github.io/demo/tscatter/)**
 
 A commercial Wi-Fi chip sends ordinary 802.11g packets. A backscatter tag
 reflects each packet onto another Wi-Fi channel and rotates the phase of every
@@ -164,7 +164,7 @@ antenna reflects. The numbers above were measured with it.
 
 语言： [English](#english) | [中文](#chinese)
 
-**[观看 3 分钟演示视频（英文讲解）](https://xlstacklab.github.io/demo/tscatter/)**
+**[观看 4 分钟演示视频（英文讲解）](https://xlstacklab.github.io/demo/tscatter/)**
 
 商用 Wi-Fi 芯片发普通的 802.11g 包，反向散射标签把每个包反射到另一个 Wi-Fi
 信道，并旋转每个 50 ns OFDM 采样的相位来携带自己的数据。一台 USRP 实时解出两者。

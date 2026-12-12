@@ -6,7 +6,7 @@ Language: [English](#english) | [中文](#chinese)
 
 [![TScatter live demo](media/demo_teaser.gif)](https://xlstacklab.github.io/demo/tscatter/)
 
-**Live over-the-air demo: [watch the 3-minute video](https://xlstacklab.github.io/demo/tscatter/).**
+**Live over-the-air demo: [watch the 4-minute video](https://xlstacklab.github.io/demo/tscatter/).**
 An ESP32 sends 54 Mb/s 802.11g packets, the tag rotates the phase of every
 OFDM sample, and a USRP decodes the tag's data in real time: 5.29 Mb/s with two
 phases, 10.62 Mb/s with four.
@@ -161,7 +161,7 @@ This repository is released under the MIT License. See [LICENSE](LICENSE).
 
 语言： [English](#english) | [中文](#chinese)
 
-**空中实时演示：[观看 3 分钟视频](https://xlstacklab.github.io/demo/tscatter/)。**
+**空中实时演示：[观看 4 分钟视频](https://xlstacklab.github.io/demo/tscatter/)。**
 ESP32 发 54 Mb/s 的 802.11g 包，标签旋转每个 OFDM 采样的相位，USRP 实时解出标签数据：
 两相位 5.29 Mb/s，四相位 10.62 Mb/s。
 
