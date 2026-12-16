@@ -296,6 +296,6 @@ TScatter tag decoding 的指标；它只是说明标准 WiFi receiver 在不知�
 这个仓库也包含 `CITATION.cff`，这样 GitHub 可以显示机器可读的
 “Cite this repository” 信息。
 
-## License
+## 许可证
 
 本仓库使用 MIT License 发布。详见 [LICENSE](LICENSE)。
